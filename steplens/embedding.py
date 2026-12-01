@@ -102,6 +102,25 @@ def knn_agreement(Z: np.ndarray, labels, k: int = 10) -> dict:
                 lift=agreement / chance if chance > 0 else float("nan"))
 
 
+def error_only_agreement(Z: np.ndarray, has_error, k: int = 10) -> dict:
+    """For each error step, the share of its k nearest neighbours (among all steps) that also have an error.
+
+    Chance is the probability that a random other step has an error: (n_error - 1) / (n - 1). In neighbour counts
+    this is the slide's "of a step's 10 most similar steps, about 4.3 also have an error, against 3.1 by chance".
+    """
+    from sklearn.neighbors import NearestNeighbors
+
+    y = np.asarray(has_error, dtype=bool)
+    n, n_err = len(y), int(y.sum())
+    k = min(k, n - 1)
+    err = np.flatnonzero(y)
+    idx = NearestNeighbors(n_neighbors=k + 1).fit(Z).kneighbors(Z[err], return_distance=False)
+    nb = np.array([row[row != i][:k] for i, row in zip(err, idx)])
+    agreement = float(y[nb].mean())
+    chance = (n_err - 1) / (n - 1)
+    return dict(n=n_err, k=int(k), agreement=agreement, chance=chance, lift=agreement / chance)
+
+
 def reference_outcomes(keys, Z, steps: pd.DataFrame, models=REFERENCE_MODELS, phase: str = "test", k: int = 10):
     """Neighbour agreement of missed-vs-caught among each reference model's error steps in ``phase``.
 
@@ -150,12 +169,14 @@ def run(backbone: str, modality=("video",), center: str = "none", features: Path
     meta = meta.assign(recipe_step=meta["activity_id"].astype(str) + ":" + meta["step_id"].astype(str))
     neighbours = [dict(key=col, label=label, **knn_agreement(Z, meta[col].values, k)) for col, label in NEIGHBOUR_LABELS]
     outcomes = reference_outcomes(keys, Z, steps, k=k)
+    error_only = error_only_agreement(Z, meta["has_errors"].values, k)
 
     name = embedding_name(backbone, modality, center)
     info = dict(name=name, backbone=backbone, modality=list(store.modality), center=center, n_steps=len(keys),
                 feature_dims=int(X.shape[1]), pca_dims=int(Z.shape[1]), k=k,
                 umap=dict(n_neighbors=n_neighbors, min_dist=min_dist, seed=seed),
-                created=time.strftime("%Y-%m-%d"), neighbours=neighbours, outcomes=outcomes)
+                created=time.strftime("%Y-%m-%d"), neighbours=neighbours, outcomes=outcomes,
+                error_only=error_only)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(dict(step_key=keys, x=xy[:, 0].astype(np.float32), y=xy[:, 1].astype(np.float32))).to_parquet(
@@ -165,6 +186,32 @@ def run(backbone: str, modality=("video",), center: str = "none", features: Path
     if docs_dir is not None:
         Path(docs_dir, f"embedding_{name}.md").write_text(report)
     log(report)
+    return info
+
+
+def update_stats(backbone: str, modality=("video",), center: str = "none", features: Path = FEATURES,
+                 out_dir: Path = PROCESSED, log=print) -> dict:
+    """Recompute the neighbour statistics into an existing embedding JSON without redoing UMAP.
+
+    The 2-D coordinates (the parquet) stay as they are; only the JSON's statistics are refreshed, using the
+    k and PCA size stored in it.
+    """
+    from sklearn.decomposition import PCA
+
+    name = embedding_name(backbone, modality, center)
+    path = Path(out_dir) / f"embedding_{name}.json"
+    info = json.load(open(path))
+    _, steps, segments, _ = load_tables()
+    keys, X = step_means(steps, segments, FeatureStore(backbone, modality, root=features), center=center, log=log)
+    Z = PCA(n_components=info["pca_dims"], random_state=info["umap"]["seed"]).fit_transform(X)
+    meta = steps.set_index("step_key").loc[keys]
+    meta = meta.assign(recipe_step=meta["activity_id"].astype(str) + ":" + meta["step_id"].astype(str))
+    k = info["k"]
+    info["neighbours"] = [dict(key=col, label=label, **knn_agreement(Z, meta[col].values, k))
+                          for col, label in NEIGHBOUR_LABELS]
+    info["error_only"] = error_only_agreement(Z, meta["has_errors"].values, k)
+    json.dump(info, open(path, "w"), indent=1)
+    log(f"[embedding] updated statistics in {path}")
     return info
 
 
@@ -203,7 +250,12 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out_dir", type=Path, default=PROCESSED)
     ap.add_argument("--docs_dir", type=Path, default=DOCS)
+    ap.add_argument("--stats_only", action="store_true",
+                    help="refresh the neighbour statistics in the existing JSON, keeping the UMAP coordinates")
     a = ap.parse_args()
+    if a.stats_only:
+        update_stats(a.backbone, a.modality, a.center, a.features, a.out_dir)
+        return
     run(a.backbone, a.modality, a.center, a.features, a.k, a.pca, a.n_neighbors, a.min_dist, a.seed, a.out_dir,
         a.docs_dir)
 

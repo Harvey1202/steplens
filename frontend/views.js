@@ -91,8 +91,10 @@ export function renderMatrix() {
     : seedBase(m.model_id) === seedBase(A.model_id) ? 2 : m.model_id.startsWith('paper_') && m.split === A.split ? 3 : 4);
   const ranked = state.models.map((m, i) => [m, i, rank(m)]).sort((x, y) => x[2] - y[2] || x[1] - y[1]);
   const nMain = ranked.filter((r) => r[2] < 4).length;
-  let ordered = ranked.filter((r) => state.matrixAll || r[2] < 4).map(([m]) => m);
-  const keep = !!matrixCols && matrixCols.pinnedFor === A.model_id && matrixCols.all === state.matrixAll && matrixCols.b === (state.modelB || '');
+  // Presentation mode shows only model A's training runs (A and its seeds), the comparison the talk makes.
+  const present = document.documentElement.classList.contains('present');
+  let ordered = ranked.filter((r) => (present ? r[2] !== 1 && r[2] < 3 : state.matrixAll || r[2] < 4)).map(([m]) => m);
+  const keep = !present && !!matrixCols && matrixCols.pinnedFor === A.model_id && matrixCols.all === state.matrixAll && matrixCols.b === (state.modelB || '');
   if (keep) ordered = matrixCols.ids.map((id) => state.modelById.get(id)).filter(Boolean);
   matrixCols = { ids: ordered.map((m) => m.model_id), all: state.matrixAll, b: state.modelB || '', pinnedFor: keep ? A.model_id : null };
   const scope = $('matrixScope');
@@ -115,7 +117,7 @@ export function renderMatrix() {
     b.style.color = 'inherit';
     b.addEventListener('click', () => { if (matrixCols) matrixCols.pinnedFor = m.model_id; setModelA(m.model_id); });
     th.appendChild(b);
-    th.appendChild(el('div', { style: 'font-weight:400;color:var(--muted)' }, `${state.phase} · ${items.length} steps · thr ${thresholdFor(m.model_id).toFixed(2)}`));
+    th.appendChild(el('div', { class: 'col-sub', style: 'font-weight:400;color:var(--muted)' }, `${state.phase} · ${items.length} steps · thr ${thresholdFor(m.model_id).toFixed(2)}`));
     hr.appendChild(th);
   }
   thead.appendChild(hr); table.appendChild(thead);
@@ -272,6 +274,26 @@ function embedLegend(pts, pal) {
 
 function neighbourTable(info) {
   const wrap = el('div');
+  // Presentation mode shows the three rows of slide 8, in its order and units (neighbours out of k).
+  if (document.documentElement.classList.contains('present') && info.error_only) {
+    const byKey = Object.fromEntries((info.neighbours || []).map((r) => [r.key, r]));
+    const rows = [['also have an error (error steps only)', info.error_only], ['share its person', byKey.person_id], ['share its kitchen', byKey.environment_id]];
+    const table = el('table', { class: 'nb' }), thead = el('thead'), hr = el('tr');
+    for (const [t, cls] of [[`Of each step's ${info.k} most similar steps:`, ''], ['actual', 'num'], ['chance', 'num'], ['', 'num']]) hr.appendChild(el('th', { class: cls }, t));
+    thead.appendChild(hr); table.appendChild(thead);
+    const tbody = el('tbody');
+    for (const [label, r] of rows) {
+      if (!r) continue;
+      const tr = el('tr');
+      tr.appendChild(el('td', {}, label));
+      tr.appendChild(el('td', { class: 'num' }, (r.agreement * info.k).toFixed(1)));
+      tr.appendChild(el('td', { class: 'num' }, (r.chance * info.k).toFixed(1)));
+      const lift = el('td', { class: 'num' }, `${r.lift < 2 ? r.lift.toFixed(1) : Math.round(r.lift)}×`); lift.style.fontWeight = '600';
+      tr.appendChild(lift); tbody.appendChild(tr);
+    }
+    table.appendChild(tbody); wrap.appendChild(table);
+    return wrap;
+  }
   const table = el('table', { class: 'nb' }), thead = el('thead'), hr = el('tr');
   for (const [t, cls] of [[`A step's ${info.k} nearest neighbours share its …`, ''], ['agree', 'num'], ['chance', 'num'], ['lift', 'num']]) hr.appendChild(el('th', { class: cls }, t));
   thead.appendChild(hr); table.appendChild(thead);
@@ -432,7 +454,10 @@ export async function renderSlices() {
   if (!state.modelA) { box.replaceChildren(el('div', { class: 'empty' }, 'No model.')); return; }
   box.style.opacity = '0.5';
   const holdout = state.phase === 'val' ? 'test' : 'val';
-  const q = new URLSearchParams({ model_id: state.modelA, phase: state.phase, threshold: thresholdFor(state.modelA), norm: state.norm, min_size: 10, min_errors: state.minSize, sort: state.sliceSort, categories: state.sliceCats, limit: 150, confirm: holdout, rule: state.opRule, stability: true });
+  // Presentation mode lists single groups only (one person, one kitchen, one recipe, ...), no combinations and
+  // no crossing with category, ranked by z, so the groups the talk is about are the first rows.
+  const present = document.documentElement.classList.contains('present');
+  const q = new URLSearchParams({ model_id: state.modelA, phase: state.phase, threshold: thresholdFor(state.modelA), norm: state.norm, min_size: 10, min_errors: present ? 10 : state.minSize, sort: present ? 'z_miss' : state.sliceSort, categories: present ? false : state.sliceCats, max_order: present ? 1 : 2, limit: 150, confirm: holdout, rule: state.opRule, stability: true });
   const f = state.filters;
   if (f.activity_id) q.append('activity_id', f.activity_id);
   if (f.person_id) q.append('person_id', f.person_id);
@@ -498,7 +523,8 @@ export async function renderSlices() {
   }
   const anyFilter = Object.values(f).some(Boolean);
   if (!sliceRows.length) tbody.appendChild(el('tr')).appendChild(el('td', { colspan: 12, class: 'empty' }, anyFilter
-    ? `No smaller group inside this selection has ${state.minSize} or more error steps. Lower "min error steps", or press Reset filters to see every slice.`
+    ? (present ? 'No smaller group inside this selection has 10 or more error steps. Press Reset filters to see every slice.'
+      : `No smaller group inside this selection has ${state.minSize} or more error steps. Lower "min error steps", or press Reset filters to see every slice.`)
     : 'No slice meets the minimum size.'));
   table.appendChild(tbody);
   box.appendChild(table);
@@ -664,7 +690,22 @@ function drawTimeline(rid, segs, secA, secB) {
   const W = Math.max(600, box.clientWidth || 1100), ml = 44, mr = 16;
   const gtY = 14, gtH = 22, outY = gtY + gtH + 4, outH = 14, scY = outY + outH + 14, scH = 130, axisY = scY + scH + 6, H = axisY + 26;
   const dur = Math.max(d3.max(performed, (s) => s.end_time) || 0, d3.max(Object.values(secA.seconds), (a) => a.length) * (secA.segment_len || 1) || 0);
-  const x = d3.scaleLinear().domain([0, dur]).range([ml, W - mr]);
+  // Presentation mode draws only the steps model A is evaluated on (the current phase) and zooms the time axis
+  // to them, so the other phases' steps (training data for this model) do not distract.
+  const present = document.documentElement.classList.contains('present');
+  const evalSteps = performed.filter((sg) => { const p = predOf(state.modelA, sg.step_key); return p && inPhase(p); });
+  let shown = present && evalSteps.length ? evalSteps : performed;
+  let t0 = 0, t1 = dur;
+  if (shown !== performed) {
+    // zoom to the error steps (else all evaluated steps); evaluated steps outside that window are left out
+    const errs = shown.filter((sg) => (state.stepByKey.get(sg.step_key) || {}).has_errors);
+    const focus = errs.length ? errs : shown;
+    const a = d3.min(focus, (sg) => sg.start_time), b = d3.max(focus, (sg) => sg.end_time), pad = Math.max(5, (b - a) * 0.04);
+    t0 = Math.max(0, a - pad); t1 = Math.min(dur, b + pad);
+    shown = shown.filter((sg) => sg.end_time > t0 && sg.start_time < t1);
+  }
+  const shownKeys = new Set(shown.map((sg) => sg.step_key));
+  const x = d3.scaleLinear().domain([t0, t1]).range([ml, W - mr]);
   const y = d3.scaleLinear().range([scY + scH, scY]);  // domain set below from this recording's scores
   const svg = d3.create('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('width', W).attr('height', H);
 
@@ -675,13 +716,15 @@ function drawTimeline(rid, segs, secA, secB) {
   svg.append('text').attr('class', 'axis').attr('x', ml - 6).attr('y', gtY + gtH / 2 + 4).attr('text-anchor', 'end').text('steps');
   svg.append('text').attr('class', 'axis').attr('x', ml - 6).attr('y', outY + outH).attr('text-anchor', 'end').text('A');
   svg.append('text').attr('class', 'axis').attr('transform', `translate(10, ${scY + scH / 2}) rotate(-90)`).attr('text-anchor', 'middle').text('score');
-  for (const sg of performed) {
+  // longer steps first, so a short step that overlaps a long one is drawn on top and stays clickable
+  const drawOrder = [...shown].sort((a, b) => (b.end_time - b.start_time) - (a.end_time - a.start_time));
+  for (const sg of drawOrder) {
     const s = stepOf(sg.step_key), p = predOf(state.modelA, sg.step_key);
     const k = tagKey(s), fill = k ? catColor(k) : cssVar('--normal-fill');
     const x0 = x(sg.start_time) + 1, w = Math.max(2, x(sg.end_time) - x(sg.start_time) - 2);
     const inP = p && inPhase(p);
     const r = gt.append('rect').attr('x', x0).attr('y', gtY).attr('width', w).attr('height', gtH).attr('rx', 3).attr('fill', fill).attr('opacity', inP ? 1 : 0.45).style('cursor', 'pointer')
-      .attr('stroke', state.selectedStep === sg.step_key ? 'var(--ink)' : 'none').attr('stroke-width', 2).attr('data-step', sg.step_key);
+      .attr('stroke', state.selectedStep === sg.step_key ? 'var(--ink)' : 'var(--surface-1)').attr('stroke-width', 2).attr('data-step', sg.step_key);
     const short = stepVerb(s.step_description);
     if (w > short.length * 6.8 + 10) gt.append('text').attr('x', x0 + 6).attr('y', gtY + gtH / 2 + 4).attr('font-size', 11).attr('fill', k ? inkOn(fill) : 'var(--ink)').attr('pointer-events', 'none').text(short);
     r.on('pointermove', (e) => showTip(e, stepName(s.step_description), [
@@ -696,7 +739,7 @@ function drawTimeline(rid, segs, secA, secB) {
         const oFill = OUTCOME[o].color();
         const og = gt.append('g').style('cursor', 'pointer')
           .on('pointermove', (e) => showTip(e, `${OUTCOME[o].icon} ${OUTCOME[o].label}`, [{ label: 'step', value: short }, { label: 'score', value: scoreOf(p).toFixed(3) }])).on('pointerleave', hideTip).on('click', () => selectStep(sg.step_key, sg.start_time));
-        og.append('rect').attr('x', x0).attr('y', outY).attr('width', w).attr('height', outH).attr('rx', 3).attr('fill', oFill);
+        og.append('rect').attr('x', x0).attr('y', outY).attr('width', w).attr('height', outH).attr('rx', 3).attr('fill', oFill).attr('stroke', 'var(--surface-1)').attr('stroke-width', 2);
         if (w >= 12) og.append('text').attr('x', x0 + w / 2).attr('y', outY + outH / 2 + 4).attr('text-anchor', 'middle').attr('font-size', 11).attr('font-weight', 700).attr('fill', inkOn(oFill)).attr('pointer-events', 'none').text(OUTCOME[o].icon);
       }
     }
@@ -704,12 +747,12 @@ function drawTimeline(rid, segs, secA, secB) {
   // score area: the axis fits this recording's scores (and thresholds), so low-scoring models do not draw a flat line at 0
   const series = [{ id: state.modelA, sec: secA, color: 'var(--model-a)', tag: 'A' }];
   if (secB) series.push({ id: state.modelB, sec: secB, color: 'var(--model-b)', tag: 'B' });
-  for (const sr of series) sr.pts = secondsPoints(segs, sr.sec);
+  for (const sr of series) sr.pts = secondsPoints(segs, sr.sec).filter((seg) => shownKeys.has(seg.step_key));
   const vals = [];
   for (const sr of series) {
     vals.push(thresholdFor(sr.id));
     for (const seg of sr.pts) for (const pt of seg.points) vals.push(pt.v);
-    for (const sg of performed) { const p = predOf(sr.id, sg.step_key); if (p) vals.push(scoreOf(p)); }
+    for (const sg of shown) { const p = predOf(sr.id, sg.step_key); if (p) vals.push(scoreOf(p)); }
   }
   y.domain([0, Math.min(1, Math.max(0.02, (d3.max(vals.filter(Number.isFinite)) || 1) * 1.1))]).nice(4);
   if (y.domain()[1] > 1) y.domain([0, 1]);
@@ -728,7 +771,7 @@ function drawTimeline(rid, segs, secA, secB) {
   for (const sr of series) {
     for (const seg of sr.pts) svg.append('path').attr('d', line(seg.points)).attr('fill', 'none').attr('stroke', sr.color).attr('stroke-width', 2).attr('stroke-linejoin', 'round').attr('stroke-linecap', 'round').attr('opacity', sr.tag === 'A' ? 0.95 : 0.9);
     // step-level mean marks
-    for (const sg of performed) {
+    for (const sg of shown) {
       const p = predOf(sr.id, sg.step_key); if (!p) continue;
       svg.append('line').attr('x1', x(sg.start_time) + 1).attr('x2', x(sg.end_time) - 1).attr('y1', y(scoreOf(p))).attr('y2', y(scoreOf(p))).attr('stroke', sr.color).attr('stroke-width', inPhase(p) ? 3 : 1).attr('opacity', inPhase(p) ? 0.9 : 0.5);
     }
@@ -747,7 +790,7 @@ function drawTimeline(rid, segs, secA, secB) {
   head.append('line').attr('y1', gtY - 2).attr('y2', axisY).attr('stroke', 'var(--ink)').attr('stroke-width', 2);
   head.append('text').attr('y', gtY - 4).attr('text-anchor', 'middle').attr('font-size', 10).attr('font-weight', 600).attr('fill', 'var(--ink)');
   tl = { rid, x, dur, performed, head, lastT: tl.rid === rid ? tl.lastT : null };
-  const scrub = (e) => { const [mx] = d3.pointer(e, svg.node()); seekTo(Math.max(0, Math.min(dur, x.invert(mx)))); };
+  const scrub = (e) => { const [mx] = d3.pointer(e, svg.node()); seekTo(Math.max(t0, Math.min(t1, x.invert(mx)))); };
   svg.append('rect').attr('x', ml).attr('y', scY).attr('width', W - ml - mr).attr('height', H - scY).attr('fill', 'transparent').style('cursor', 'ew-resize')
     .on('pointerdown', (e) => { e.currentTarget.setPointerCapture(e.pointerId); scrub(e); })
     .on('pointermove', (e) => {
@@ -769,6 +812,12 @@ function drawTimeline(rid, segs, secA, secB) {
   if (vid && vid.readyState >= 1) syncToTime(vid.currentTime, false); else if (tl.lastT != null) syncToTime(tl.lastT, false);
   // legend
   const legend = el('div', { class: 'legend' });
+  if (present) {
+    // one line: what the marks in row A mean
+    for (const o of ['TP', 'FN', 'FP']) { const s = el('span'); const key = el('span', { class: 'key' }); key.style.background = OUTCOME[o].color(); s.append(key, document.createTextNode(`${OUTCOME[o].icon} ${OUTCOME[o].label}`)); legend.appendChild(s); }
+    box.appendChild(legend);
+    return;
+  }
   for (const [i, k] of state.meta.category_keys.entries()) { const s = el('span'); const key = el('span', { class: 'key' }); key.style.background = catColor(k); s.append(key, document.createTextNode(state.meta.categories[i])); legend.appendChild(s); }
   { const s = el('span'); const key = el('span', { class: 'key' }); key.style.background = cssVar('--normal-fill'); s.append(key, document.createTextNode('normal')); legend.appendChild(s); }
   for (const o of ['TP', 'FN', 'FP']) { const s = el('span'); const key = el('span', { class: 'key' }); key.style.background = OUTCOME[o].color(); s.append(key, document.createTextNode(`${OUTCOME[o].icon} ${OUTCOME[o].label} (model A, ${state.phase} steps)`)); legend.appendChild(s); }
@@ -791,12 +840,15 @@ const currentVideo = (rid) => { const v = $('videoBox').querySelector('video'); 
 function syncToTime(t, follow = true) {
   if (!tl.x || !Number.isFinite(t)) return;
   tl.lastT = t;
-  const px = tl.x(t);
-  tl.head.style('display', null).select('line').attr('x1', px).attr('x2', px);
+  const px = tl.x(t), [d0, d1] = tl.x.domain();
+  // outside a zoomed axis (presentation mode) the playhead is hidden instead of drawn off the chart
+  tl.head.style('display', t < d0 || t > d1 ? 'none' : null).select('line').attr('x1', px).attr('x2', px);
   tl.head.select('text').attr('x', px).text(fmtTime(t));
   if (!follow) return;
   // between two annotated steps nothing is selected, so the details never describe a step the video has left
-  const key = (tl.performed.find((s) => t >= s.start_time && t < s.end_time) || {}).step_key || null;
+  // when steps overlap, follow the one that started last (the inner step), so a short step inside a long one is shown
+  const cover = tl.performed.filter((s) => t >= s.start_time && t < s.end_time);
+  const key = (d3.greatest(cover, (s) => s.start_time) || {}).step_key || null;
   if (key === state.selectedStep) { if (!key) renderDetail(); return; }  // refresh the time shown between steps
   state.selectedStep = key;
   renderDetail();
@@ -825,7 +877,8 @@ function renderDetail() {
   const s = state.selectedStep ? state.stepByKey.get(state.selectedStep) : null;
   if (!s) {
     const between = tl.lastT != null && tl.rid === state.recording;
-    box.appendChild(el('div', { class: 'empty' }, between ? `${fmtTime(tl.lastT)} · no annotated step at this moment (between steps).` : 'Click a step in the timeline, or drag across it, to see its errors and scores.'));
+    if (between || !document.documentElement.classList.contains('present'))
+      box.appendChild(el('div', { class: 'empty' }, between ? `${fmtTime(tl.lastT)} · no annotated step at this moment (between steps).` : 'Click a step in the timeline, or drag across it, to see its errors and scores.'));
     return;
   }
   box.appendChild(el('h3', {}, stepName(s.step_description)));
@@ -861,5 +914,5 @@ function renderVideo(rid) {
     v.addEventListener('seeked', () => sync(true));
     v.addEventListener('loadedmetadata', () => sync(false));
     box.appendChild(v);
-  } else box.appendChild(el('div', { class: 'nov' }, `No local 360p video for ${rid}. Run scripts/download_videos.sh ${rid} to fetch it (GoPro, ~1 MB per 10 s).`));
+  } else if (!document.documentElement.classList.contains('present')) box.appendChild(el('div', { class: 'nov' }, `No local 360p video for ${rid}. Run scripts/download_videos.sh ${rid} to fetch it (GoPro, ~1 MB per 10 s).`));
 }

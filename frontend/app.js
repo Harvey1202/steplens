@@ -224,9 +224,9 @@ function initControls() {
   const bind = (id, name) => $(id).addEventListener('change', (e) => { state.filters[name] = e.target.value; update(); });
   bind('fActivity', 'activity_id'); bind('fPerson', 'person_id'); bind('fEnvironment', 'environment_id');
   bind('fCategory', 'category'); bind('fDuration', 'duration_bucket'); bind('fPosition', 'position_bucket');
-  $('reset').addEventListener('click', () => { for (const k in state.filters) state.filters[k] = ''; state.selectedStep = null; update(); });
+  $('reset').addEventListener('click', () => { for (const k in state.filters) state.filters[k] = ''; state.selectedStep = null; state.recording = ''; update(); });
   $('theme').addEventListener('change', (e) => { applyTheme(e.target.value); update(); });
-  $('mode').addEventListener('change', (e) => { document.documentElement.classList.toggle('present', e.target.value === '1'); writeUrlState(); });
+  $('mode').addEventListener('change', (e) => { document.documentElement.classList.toggle('present', e.target.value === '1'); update(); });
   $('multiLabel').addEventListener('change', (e) => { state.multiLabel = e.target.value; V.renderMatrix(); });
   $('embedName').addEventListener('change', (e) => { state.embedName = e.target.value; writeUrlState(); V.renderEmbedding(); });
   $('embedColor').addEventListener('change', (e) => { state.embedColor = e.target.value; writeUrlState(); V.renderEmbedding(); });
@@ -239,6 +239,12 @@ function initControls() {
 }
 
 function syncControls() {
+  // Presentation mode lists only model A's training runs (A and its seeds) in the Model A menu.
+  const seedBase = (id) => id.replace(/-s\d+$/, '');
+  const present = document.documentElement.classList.contains('present');
+  const menu = present && state.modelA ? state.models.filter((x) => seedBase(x.model_id) === seedBase(state.modelA)) : state.models;
+  const menuKey = menu.map((x) => x.model_id).join('|');
+  if ($('modelA').dataset.menu !== menuKey) { fill($('modelA'), menu.map((x) => [x.model_id, x.label]), false); $('modelA').dataset.menu = menuKey; }
   $('modelA').value = state.modelA || '';
   $('modelB').value = state.modelB || '';
   $('phase').value = state.phase;

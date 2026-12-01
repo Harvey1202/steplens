@@ -13,7 +13,7 @@
     <span class="brand-name">StepLens</span>
     <span class="brand-sub">where and why error-detection models fail on CaptainCook4D</span>
   </div>
-  <div class="status"><span id="status">loading…</span>
+  <div class="status full-only"><span id="status">loading…</span>
     <label class="theme" title="presentation hides the explanatory notes, for a projector">mode <select id="mode"><option value="">full</option><option value="1">presentation</option></select></label>
     <label class="theme">theme <select id="theme"><option value="">auto</option><option value="light">light</option><option value="dark">dark</option></select></label></div>
 </header>
@@ -21,8 +21,8 @@
 <section class="controls" aria-label="Filters and model settings">
   <div class="ctl-row" role="group" aria-label="Model"><span class="ctl-tag" title="which model to diagnose, and on which data">Model</span><div class="ctl-items">
     <label>Model A <select id="modelA"></select></label>
-    <label>Compare with <select id="modelB"><option value="">none</option></select></label>
-    <label>Phase <select id="phase">
+    <label class="full-only">Compare with <select id="modelB"><option value="">none</option></select></label>
+    <label class="full-only">Phase <select id="phase">
       <option value="test" selected>test</option><option value="val">val</option><option value="train">train</option><option value="all">all</option>
     </select></label>
   </div></div>
@@ -37,12 +37,12 @@
     <label class="check"><input type="checkbox" id="norm"> official min-max normalization</label>
   </div></div>
   <div class="ctl-row" role="group" aria-label="Filter"><span class="ctl-tag" title="show only one group of steps; applies to every view">Filter</span><div class="ctl-items">
-    <label>Recipe <select id="fActivity"><option value="">all</option></select></label>
+    <label class="full-only">Recipe <select id="fActivity"><option value="">all</option></select></label>
     <label>Person <select id="fPerson"><option value="">all</option></select></label>
     <label>Kitchen <select id="fEnvironment"><option value="">all</option></select></label>
     <label>Category <select id="fCategory"><option value="">all</option></select></label>
-    <label>Duration <select id="fDuration"><option value="">all</option></select></label>
-    <label>Position <select id="fPosition"><option value="">all</option></select></label>
+    <label class="full-only">Duration <select id="fDuration"><option value="">all</option></select></label>
+    <label class="full-only">Position <select id="fPosition"><option value="">all</option></select></label>
     <button id="reset" type="button">Reset filters</button>
   </div></div>
 </section>
@@ -106,7 +106,7 @@
     <div class="card-head"><h2>Step features (UMAP)</h2>
       <p class="hint">Each dot is one step, placed by UMAP from the mean of its frozen segment features, which is what the error-recognition heads see. Steps outside the current phase and filters are drawn faint. If dots group by person or recording rather than by outcome, the features say more about who recorded a step than about whether it went wrong; the table below measures this in the full feature space. Hover for details, click a dot to open the step in the timeline.</p>
       <div class="inline-controls">
-        <label>Features <select id="embedName"></select></label>
+        <label class="full-only">Features <select id="embedName"></select></label>
         <label>Color by <select id="embedColor">
           <option value="outcome" selected>outcome for model A</option>
           <option value="person_id">person</option>

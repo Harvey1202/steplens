@@ -91,6 +91,18 @@ output { font-variant-numeric: tabular-nums; min-width: 2.8em; display: inline-b
 .ctl-tag { flex: 0 0 64px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; cursor: help; }
 .ctl-items button { margin-left: auto; }
 .present .ctl-decision { display: none; }
+/* Presentation mode also hides what the demo does not use: the header settings, Compare / Phase, the less
+   used filters (a slice click still sets them, and the chips below show them) and the small-type scorecard. */
+.present .full-only, .present .summary .rest { display: none; }
+/* In the matrix it shows model A's training runs only, without the multi-category option, the model count
+   or the phase / steps / threshold line under each column title. */
+.present #card-matrix .inline-controls, .present .matrix .col-sub { display: none; }
+/* In the slice table it hides the controls and keeps 7 columns: slice, errors, miss rate, z, hold-out, seeds,
+   models (missed, Δ vs overall, AUC, false alarm and its Δ are columns 3, 5, 10, 11, 12). */
+/* The recipe card (bar chart / task graph) is not part of the demo, so presentation mode hides it. */
+.present #card-graph { display: none; }
+.present #card-slices .inline-controls { display: none; }
+.present #slices :is(th, td):is(:nth-child(3), :nth-child(5), :nth-child(10), :nth-child(11), :nth-child(12)) { display: none; }
 .controls label { display: inline-flex; gap: 6px; align-items: center; color: var(--ink-2); font-size: 13px; white-space: nowrap; }
 .controls label.check input { accent-color: var(--accent); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 20px 0; min-height: 10px; }
