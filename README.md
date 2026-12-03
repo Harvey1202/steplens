@@ -112,11 +112,14 @@ score every step with one of them and show it in the tool next to our models:
 .venv/bin/python scripts/slice_survival.py     # docs/slice_survival.md + docs/figures/slice_survival.png: how often flagged slices survive on test
 .venv/bin/python scripts/split_positions.py    # docs/figures/split_positions.png: where each phase's steps sit in the recipe
 .venv/bin/python scripts/embedding_figure.py   # docs/figures/umap_kitchen_outcome.png: UMAP by kitchen and by outcome
+.venv/bin/python scripts/stability_report.py   # docs/stability.md: which failures hold across the three training runs of one configuration
+.venv/bin/python scripts/runs_spread.py        # docs/figures/runs_spread.{pdf,png}: miss rate of every category, cook and kitchen in each run
+.venv/bin/python scripts/neighbour_intervals.py  # docs/embedding_intervals_omnivore.md: intervals and shuffles for the neighbour statistics (needs the features)
 .venv/bin/python -m unittest discover -s tests # metric and slice-discovery tests
 ```
 
 Documents: `proposal/Team17.pdf` (the submitted proposal), `docs/feedback_response.md` (response to the proposal feedback, with evidence), `docs/findings.md` (findings log), `docs/case_studies.md` (walkthroughs with
-video), `docs/results.md` (all models), `docs/seeds.md` (seed robustness), `docs/report.md`
+video), `docs/results.md` (all models), `docs/seeds.md` (seed robustness), `docs/stability.md` (which failures hold across training runs), `docs/embedding_intervals_omnivore.md` (intervals for the neighbour statistics), `docs/report.md`
 (report draft), `docs/slides_outline.md`, `docs/baseline/` (the notebook baseline used in the evaluation, with
 its CSVs).
 
@@ -131,6 +134,7 @@ Figures made by scripts (run from the repository root; they write to `docs/figur
 | --- | --- |
 | `split_positions.png` (position of each phase's steps in the recipe) | `python scripts/split_positions.py` |
 | `slice_survival.png` (flagged slices re-checked on test) | `python scripts/slice_survival.py` |
+| `runs_spread.pdf` / `.png` (miss rate of every category, cook and kitchen in each training run) | `python scripts/runs_spread.py` |
 | `umap_kitchen_outcome.png` (UMAP by kitchen and by outcome) | `python -m steplens.embedding --backbone omnivore` (once, needs the features), then `python scripts/embedding_figure.py` |
 
 Screenshots of the tool (retaken on 2026-11-27 with the current interface): start it (`uvicorn steplens.server:app --port 8781`), open the URL
